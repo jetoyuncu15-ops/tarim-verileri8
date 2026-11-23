@@ -1,0 +1,21 @@
+{
+  "projectId": "69209646",
+  "functions": {
+    "advertising-email": {
+      "hasChanged": false,
+      "hash": "25b8beb90be74892f2407699d496f875e9317dfa8290c6ef457a135d068f2961629e0d6da02146984c6fd9b57c4dc058b0cfc3062859d76cb66b50b1896dff4d"
+    },
+    "ai-analysis": {
+      "hasChanged": false,
+      "hash": "e9bfc5a0568983ffaa181ab301ff8f2457bae56f8f77d854f32b593492709520629e0d6da02146984c6fd9b57c4dc058b0cfc3062859d76cb66b50b1896dff4d"
+    },
+    "epias-proxy": {
+      "hasChanged": false,
+      "hash": "1a76467b9ebba48f064691e537aca07d2585f0b96445afb0dea74a6da077c47e629e0d6da02146984c6fd9b57c4dc058b0cfc3062859d76cb66b50b1896dff4d"
+    },
+    "konya-hal": {
+      "hasChanged": false,
+      "hash": "716d1297e947c2a184d4045e7ff4a33900e3e7a5ffbc98e0ddbb67649af39cea629e0d6da02146984c6fd9b57c4dc058b0cfc3062859d76cb66b50b1896dff4d"
+    }
+  }
+}

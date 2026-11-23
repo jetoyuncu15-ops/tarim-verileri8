@@ -1,0 +1,11 @@
+[functions.ai-analysis]
+verify_jwt = false
+
+[functions.epias-proxy]
+verify_jwt = false
+
+[functions.konya-hal]
+verify_jwt = false
+
+[functions.advertising-email]
+verify_jwt = false
