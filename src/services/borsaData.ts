@@ -9,8 +9,31 @@
 
 import type { ExchangeMarket, ExchangeQuote } from '@/types';
 
-const GITHUB_BASE = 'https://raw.githubusercontent.com/jetoyuncu15-ops/prices.jsontarimveri/refs/heads/main/public';
+const GITHUB_BASE = 'https://raw.githubusercontent.com/jetoyuncu15-ops/tarim-verileri/main';
 const LOCAL_BASE = '/';
+
+interface RemoteBorsaSource {
+  id: string;
+  name: string;
+  city: string;
+  remoteFile: string | null;
+  localFile: string;
+}
+
+
+// remoteFile null olan borsalar için GitHub deposunda dosya yok;
+// doğrudan yerel public/ yedek dosyasından yüklenir.
+const BORSA_SOURCES: RemoteBorsaSource[] = [
+  { id: 'konya', name: 'Konya Ticaret Borsası', city: 'Konya', remoteFile: 'konya_borsa.json', localFile: 'KonyaTicaretBorsası-json.txt' },
+  { id: 'antalya', name: 'Antalya Ticaret Borsası', city: 'Antalya', remoteFile: 'borsalar/antalya_borsa.json', localFile: 'AntalyaTicaretBorsası-json.txt' },
+  { id: 'samsun', name: 'Samsun Ticaret Borsası', city: 'Samsun', remoteFile: null, localFile: 'SamsunTicaretBorsası-json.txt' },
+  { id: 'bursa', name: 'Bursa Ticaret Borsası', city: 'Bursa', remoteFile: 'borsalar/bursa_borsa.json', localFile: 'BursaTicaretBorsası-json.txt' },
+  { id: 'adana', name: 'Adana Ticaret Borsası', city: 'Adana', remoteFile: 'borsalar/adana_borsa.json', localFile: 'AdanaTicaretBorsası-json.txt' },
+  { id: 'sanliurfa', name: 'Şanlıurfa Ticaret Borsası', city: 'Şanlıurfa', remoteFile: 'borsalar/sanliurfa_borsa.json', localFile: 'ŞanlıurfaTicaretBorsası-json.txt' },
+  { id: 'edirne', name: 'Edirne Ticaret Borsası', city: 'Edirne', remoteFile: 'borsalar/edirne_borsa.json', localFile: 'edirneticaretborsası-json.txt' },
+  { id: 'tekirdag', name: 'Tekirdağ Ticaret Borsası', city: 'Tekirdağ', remoteFile: null, localFile: 'TekirdağTicaretBorsası-json.txt' },
+  { id: 'kayseri', name: 'Kayseri Ticaret Borsası', city: 'Kayseri', remoteFile: null, localFile: 'KayseriTicaretBorsası-json.txt' },
+];
 
 function parseTrNumber(value: string | number): number {
   if (typeof value === 'number') return value;
@@ -25,24 +48,6 @@ function parseTrNumber(value: string | number): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-interface BorsaSource {
-  id: string;
-  name: string;
-  city: string;
-  fileName: string;
-}
-
-const BORSA_SOURCES: BorsaSource[] = [
-  { id: 'konya', name: 'Konya Ticaret Borsası', city: 'Konya', fileName: 'KonyaTicaretBorsası-json.txt' },
-  { id: 'bursa', name: 'Bursa Ticaret Borsası', city: 'Bursa', fileName: 'BursaTicaretBorsası-json.txt' },
-  { id: 'sanliurfa', name: 'Şanlıurfa Ticaret Borsası', city: 'Şanlıurfa', fileName: 'ŞanlıurfaTicaretBorsası-json.txt' },
-  { id: 'adana', name: 'Adana Ticaret Borsası', city: 'Adana', fileName: 'AdanaTicaretBorsası-json.txt' },
-  { id: 'tekirdag', name: 'Tekirdağ Ticaret Borsası', city: 'Tekirdağ', fileName: 'TekirdağTicaretBorsası-json.txt' },
-  { id: 'edirne', name: 'Edirne Ticaret Borsası', city: 'Edirne', fileName: 'edirneticaretborsası-json.txt' },
-  { id: 'samsun', name: 'Samsun Ticaret Borsası', city: 'Samsun', fileName: 'SamsunTicaretBorsası-json.txt' },
-  { id: 'kayseri', name: 'Kayseri Ticaret Borsası', city: 'Kayseri', fileName: 'KayseriTicaretBorsası-json.txt' },
-  { id: 'antalya', name: 'Antalya Ticaret Borsası', city: 'Antalya', fileName: 'AntalyaTicaretBorsası-json.txt' },
-];
 
 function getProductName(r: any, i: number, city: string): string {
   return (
@@ -55,6 +60,28 @@ function getProductName(r: any, i: number, city: string): string {
   );
 }
 
+// Kayıt tarihini YYYY-MM-DD olarak döndürür; okunamırsa null döner.
+function getRecordDate(r: any): string | null {
+  const raw = r.bulten_tarihi_iso ?? r.tarih;
+  if (raw == null) return null;
+  if (Array.isArray(raw) && raw.length > 0 && typeof raw[0] === 'string') return raw[0];
+  const s = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const trMatch = s.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+  if (trMatch) return `${trMatch[3]}-${trMatch[2]}-${trMatch[1]}`;
+  return null;
+}
+
+// Ürün adları borsalar arasında küçük farklılıklar gösterebilir;
+// normalleştirerek arşiv ve güncel kayıtları eşleştirir.
+function normalizeProductKey(name: string): string {
+  return name
+    .toLocaleLowerCase('tr-TR')
+    .replace(/[ıi̇]/g, 'i')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
 function getUnit(r: any): string {
   const birim = String(r.birim ?? '').toUpperCase();
   if (birim.includes('LITRE') || birim.includes('LT')) return '₺/lt';
@@ -63,18 +90,20 @@ function getUnit(r: any): string {
   return '₺/kg';
 }
 
-function parseRecords(records: any[], source: BorsaSource): ExchangeQuote[] {
+function parseRecords(records: any[], source: RemoteBorsaSource): ExchangeQuote[] {
   return records.map((r, i) => {
     const product = getProductName(r, i, source.city);
     const unit = getUnit(r);
 
-    let min = parseTrNumber(r.en_dusuk_fiyat ?? r.en_az ?? r.min_fiyat ?? 0);
-    let max = parseTrNumber(r.en_yuksek_fiyat ?? r.en_cok ?? r.maks_fiyat ?? 0);
-    let ort = parseTrNumber(r.ortalama_fiyat ?? r.ortalama ?? r.ort ?? 0);
+    let min = parseTrNumber(r.en_dusuk_fiyat ?? r.en_dusuk_fiyat_tl ?? r.en_az ?? r.min_fiyat ?? r.min_deger ?? 0);
+    let max = parseTrNumber(r.en_yuksek_fiyat ?? r.en_yuksek_fiyat_tl ?? r.en_cok ?? r.maks_fiyat ?? r.max_deger ?? 0);
+    let ort = parseTrNumber(r.ortalama_fiyat ?? r.ortalama_fiyat_tl ?? r.ortalama ?? r.ort ?? 0);
 
     if (ort === 0 && min > 0 && max > 0) ort = (min + max) / 2;
     if (ort === 0 && max > 0) ort = max;
     if (ort === 0 && min > 0) ort = min;
+    if (min === 0 && ort > 0) min = ort;
+    if (max === 0 && ort > 0) max = ort;
 
     if (r.guncel_fiyat != null) {
       ort = parseTrNumber(r.guncel_fiyat);
@@ -90,7 +119,7 @@ function parseRecords(records: any[], source: BorsaSource): ExchangeQuote[] {
     }
 
     const miktar = parseTrNumber(
-      r.toplam_islem_miktari ?? r.miktar_kg ?? r.miktar ?? r.miktar_birim ?? 0,
+      r.toplam_islem_miktari ?? r.toplam_miktar_kg ?? r.miktar_kg ?? r.miktar ?? r.miktar_birim ?? 0,
     );
 
     return {
@@ -108,10 +137,10 @@ function parseRecords(records: any[], source: BorsaSource): ExchangeQuote[] {
   });
 }
 
-async function fetchBorsa(source: BorsaSource): Promise<ExchangeMarket | null> {
+async function fetchBorsa(source: RemoteBorsaSource): Promise<ExchangeMarket | null> {
   const urls = [
-    `${GITHUB_BASE}/${encodeURIComponent(source.fileName)}`,
-    `${LOCAL_BASE}/${encodeURI(source.fileName)}`,
+    ...(source.remoteFile ? [`${GITHUB_BASE}/${source.remoteFile}`] : []),
+    `${LOCAL_BASE}/${encodeURI(source.localFile)}`,
   ];
 
   for (const url of urls) {
@@ -124,14 +153,18 @@ async function fetchBorsa(source: BorsaSource): Promise<ExchangeMarket | null> {
       const text = await res.text();
       const data = JSON.parse(text);
       if (!Array.isArray(data)) throw new Error('Geçersiz format');
-      const quotes = parseRecords(data, source).filter((q) => q.last > 0);
+      const quotes = dedupeTodayQuotes(parseRecords(data, source).filter((q) => q.last > 0));
       if (quotes.length === 0) throw new Error('Veri boş');
+      // "Güncel" dosyanın gerçek veri tarihi kayıtlardan okunur;
+      // arşiv kıyaslaması bu tarihe göre yapılır.
+      const recordDate = data.map((r: any) => getRecordDate(r)).find((d: string | null): d is string => d !== null) ?? isoDate(0);
       const totalVolume = quotes.reduce((s, q) => s + q.volume, 0);
       return {
         name: source.name,
         city: source.city,
         quotes,
         totalVolume,
+        dataDate: recordDate,
       };
     } catch (error) {
       console.warn(`[BorsaData] ${source.name} (${url}) yüklenemedi:`, error);
@@ -140,7 +173,127 @@ async function fetchBorsa(source: BorsaSource): Promise<ExchangeMarket | null> {
   return null;
 }
 
-const CACHE_KEY = 'borsa_data_cache_v4';
+const BORSA_ARCHIVE_PREFIX: Record<string, string> = {
+  konya: 'konya_borsa',
+  antalya: 'antalya_borsa',
+  samsun: 'samsun_borsa',
+  bursa: 'bursa_borsa',
+  adana: 'adana_borsa',
+  sanliurfa: 'sanliurfa_borsa',
+  edirne: 'edirne_borsa',
+  tekirdag: 'tekirdag_borsa',
+  kayseri: 'kayseri_borsa',
+};
+
+function isoDate(offsetDays: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - offsetDays);
+  return d.toISOString().slice(0, 10);
+}
+void isoDate;
+
+// Arşiv dosyasından önceki işlem günü fiyatlarını ürün bazında getirir.
+// Önce bugünkü verinin kendi tarihi (T) belirlenir; arşiv T-1'den başlayarak
+// T-4'e kadar denenir (hafta sonu/resmi tatil günleri 404 verir).
+// borsalar/arsiv klasörü sonra kök arsiv klasörü denenir.
+async function fetchArchiveQuotes(
+  source: RemoteBorsaSource,
+  referenceDate: string,
+): Promise<Map<string, number> | null> {
+  const prefix = BORSA_ARCHIVE_PREFIX[source.id];
+  if (!prefix || !referenceDate) return null;
+
+  const ref = new Date(`${referenceDate}T00:00:00Z`);
+  const offsets = [1, 2, 3, 4].map((o) => {
+    const d = new Date(ref);
+    d.setUTCDate(d.getUTCDate() - o);
+    return d.toISOString().slice(0, 10);
+  });
+
+  for (const date of offsets) {
+    const urls = [
+      `${GITHUB_BASE}/borsalar/arsiv/${prefix}_${date}.json`,
+      `${GITHUB_BASE}/arsiv/${prefix}_${date}.json`,
+    ];
+    for (const url of urls) {
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 8000);
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timeout);
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (!Array.isArray(data) || data.length === 0) continue;
+
+        // Arşiv kayıtlarını ürün bazında ağırlıklı ortalamaya indirger.
+        const totals = new Map<string, { sum: number; weight: number }>();
+        for (const r of data) {
+          const product = getProductName(r, 0, source.city);
+          if (!product || product === 'Ürün Adı') continue;
+          let ort = parseTrNumber(r.ortalama_fiyat_tl ?? r.ortalama_fiyat ?? 0);
+          if (ort <= 0) {
+            const min = parseTrNumber(r.en_dusuk_fiyat_tl ?? r.en_dusuk_fiyat ?? 0);
+            const max = parseTrNumber(r.en_yuksek_fiyat_tl ?? r.en_yuksek_fiyat ?? 0);
+            if (min > 0 && max > 0) ort = (min + max) / 2;
+            else if (max > 0) ort = max;
+            else if (min > 0) ort = min;
+          }
+          if (ort <= 0) continue;
+          const miktar = parseTrNumber(r.toplam_miktar_kg ?? r.miktar_kg ?? 0);
+          addArchiveEntry(totals, normalizeProductKey(product), ort, Math.max(miktar, 1));
+        }
+        if (totals.size === 0) continue;
+        const result = new Map<string, number>();
+        totals.forEach((v, k) => result.set(k, v.sum / v.weight));
+        return result;
+      } catch {
+        continue;
+      }
+    }
+  }
+  return null;
+}
+
+function addArchiveEntry(
+  totals: Map<string, { sum: number; weight: number }>,
+  product: string,
+  price: number,
+  weight: number,
+): void {
+  const existing = totals.get(product);
+  if (existing) {
+    existing.sum += price * weight;
+    existing.weight += weight;
+  } else {
+    totals.set(product, { sum: price * weight, weight });
+  }
+}
+
+// Bugün gelen kayıtlar ürün/satış şekli bazında çok satır olabilir;
+// ürün bazında hacim ağırlıklı ortalamaya indirger.
+function dedupeTodayQuotes(quotes: ExchangeQuote[]): ExchangeQuote[] {
+  const grouped = new Map<string, ExchangeQuote[]>();
+  for (const q of quotes) {
+    const list = grouped.get(q.product);
+    if (list) list.push(q);
+    else grouped.set(q.product, [q]);
+  }
+  return Array.from(grouped.values()).map((list) => {
+    if (list.length === 1) return list[0];
+    const totalWeight = list.reduce((s, q) => s + Math.max(q.volume, 1), 0);
+    const last = list.reduce((s, q) => s + q.last * Math.max(q.volume, 1), 0) / totalWeight;
+    const mins = list.map((q) => q.minPrice ?? 0).filter((v) => v > 0);
+    return {
+      ...list[0],
+      last: Number(last.toFixed(2)),
+      minPrice: mins.length > 0 ? Number(Math.min(...mins).toFixed(2)) : (list[0].minPrice ?? last),
+      maxPrice: Number(Math.max(...list.map((q) => q.maxPrice ?? 0)).toFixed(2)),
+      volume: list.reduce((s, q) => s + q.volume, 0),
+    };
+  });
+}
+
+const CACHE_KEY = 'borsa_data_cache_v5';
 const CACHE_TTL_MS = 1000 * 60 * 15;
 
 interface BorsaCache {
@@ -191,7 +344,26 @@ export async function fetchAllBorsalar(): Promise<ExchangeMarket[]> {
 
 async function fetchFreshBorsalar(): Promise<ExchangeMarket[]> {
   const results = await Promise.all(BORSA_SOURCES.map(fetchBorsa));
-  const markets = results.filter((m): m is ExchangeMarket => m !== null);
+  const base = results.filter((m): m is ExchangeMarket => m !== null);
+
+  // % değişim: güncel ortalama vs önceki işlem günü arşiv ortalaması.
+  // Arşiv hedefi, dosyanın kendi veri tarihidir (bugünden bağımsız);
+  // arşivdeki kayıtların tarihi güncel tarihle aynıysa dosya henüz
+  // güncellenmemiştir ve kıyas yapılmaz (değişim 0 görünür).
+  const markets = await Promise.all(
+    base.map(async (m) => {
+      const source = BORSA_SOURCES.find((s) => s.name === m.name);
+      if (!source) return m;
+      const archive = await fetchArchiveQuotes(source, m.dataDate ?? '');
+      if (!archive) return m;
+      const quotes = m.quotes.map((q) => {
+        const prev = archive.get(normalizeProductKey(q.product));
+        const changePct = prev && prev > 0 ? Number((((q.last - prev) / prev) * 100).toFixed(2)) : 0;
+        return { ...q, changePct };
+      });
+      return { ...m, quotes };
+    }),
+  );
 
   if (markets.length > 0) {
     writeCache({ markets, timestamp: new Date().toISOString() });

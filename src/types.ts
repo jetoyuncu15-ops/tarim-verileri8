@@ -94,6 +94,7 @@ export interface ExchangeMarket {
   city: string;
   quotes: ExchangeQuote[];
   totalVolume: number;
+  dataDate?: string;
 }
 
 export interface InputCostPoint {

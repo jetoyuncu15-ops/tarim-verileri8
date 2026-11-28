@@ -1,7 +1,7 @@
-import { LayoutDashboard, BarChart3, GitCompareArrows, Calculator, Map, Radio, CandlestickChart, Building2, Beef, Truck, CloudSun, Newspaper, Store, Lock, LineChart as LineChartIcon } from 'lucide-react';
+import { LayoutDashboard, BarChart3, GitCompareArrows, Calculator, Map, Radio, CandlestickChart, Building2, Beef, Truck, CloudSun, Newspaper, Store, Lock, LineChart as LineChartIcon, Table2 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
-export type PageId = 'dashboard' | 'commodities' | 'technical' | 'compare' | 'calculator' | 'monthlyProfit' | 'regions' | 'exchange' | 'livestock' | 'logistics' | 'climate' | 'news' | 'hal' | 'donation' | 'advertise' | 'privacy' | 'terms' | 'contact';
+export type PageId = 'dashboard' | 'commodities' | 'technical' | 'compare' | 'calculator' | 'monthlyProfit' | 'unifiedBorsalar' | 'regions' | 'exchange' | 'livestock' | 'logistics' | 'climate' | 'news' | 'hal' | 'donation' | 'advertise' | 'privacy' | 'terms' | 'contact';
 
 interface SidebarProps {
   current: PageId;
@@ -22,6 +22,7 @@ const navItems: NavItem[] = [
   { id: 'dashboard', label: 'Gösterge Paneli', desc: 'Endeksler & borsalar', icon: LayoutDashboard },
   { id: 'exchange', label: 'Borsa Detay', desc: 'Borsa bazlı ürün listesi', icon: Building2 },
   { id: 'hal', label: 'Hal Piyasaları', desc: 'Toptancı hal fiyatları', icon: Store },
+  { id: 'unifiedBorsalar', label: 'Birleşik Borsa Tablosu', desc: '7 borsa, gün bazlı değişim', icon: Table2 },
   { id: 'commodities', label: 'Emtia Analizi', desc: 'Ürün detay & grafik', icon: BarChart3 },
   { id: 'regions', label: 'Bölgesel Arz', desc: 'İl bazlı arz-talep', icon: Map },
   { id: 'technical', label: 'Teknik Analiz', desc: 'Mum, indikatör & çizim', icon: CandlestickChart, disabled: true },

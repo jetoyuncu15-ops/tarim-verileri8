@@ -11,6 +11,7 @@ import { Commodities } from '@/pages/Commodities';
 import { Compare } from '@/pages/Compare';
 import { CalculatorPage } from '@/pages/CalculatorPage';
 import { MonthlyProfit } from '@/pages/MonthlyProfit';
+import { UnifiedBorsalar } from '@/pages/UnifiedBorsalar';
 import { Regions } from '@/pages/Regions';
 import { ExchangeDetail } from '@/pages/ExchangeDetail';
 import { LivestockPage } from '@/pages/LivestockPage';
@@ -60,6 +61,7 @@ const pagePathById: Record<PageId, string> = {
   climate: '/iklim-risk-ndvi',
   news: '/foodecon',
   hal: '/hal-piyasalari',
+  unifiedBorsalar: '/borsalar-birlesik',
   donation: '/bagis',
   advertise: '/reklam-ver',
   privacy: '/gizlilik-politikasi',
@@ -123,6 +125,10 @@ const pageMeta: Record<PageId, { title: string; subtitle: string }> = {
   hal: {
     title: 'Hal Piyasaları',
     subtitle: 'Toptancı hal fiyatları ve şehir bazlı ürün bültenleri',
+  },
+  unifiedBorsalar: {
+    title: 'Birleşik Borsa Tablosu',
+    subtitle: '7 ticaret borsası ürünleri tek tabloda, gün bazlı % değişim ile',
   },
   donation: {
     title: 'Bağış Yap',
@@ -295,6 +301,7 @@ function App() {
             {page === 'climate' && <ClimatePage />}
             {page === 'news' && <NewsPage />}
             {page === 'hal' && <HalPiyasalari />}
+            {page === 'unifiedBorsalar' && <UnifiedBorsalar />}
             {page === 'donation' && <DonationPage />}
             {page === 'advertise' && <AdvertisePage />}
             {page === 'privacy' && <LegalPages page="privacy" />}
