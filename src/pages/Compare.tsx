@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { GitCompareArrows, Plus, Check, Building2, Store } from 'lucide-react';
+import { GitCompareArrows, Plus, Check, Building2, Store, TrendingUp } from 'lucide-react';
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from 'recharts';
 import { ChangeBadge } from '@/components/ui/ChangeBadge';
 import { fetchAllBorsalar } from '@/services/borsaData';
-import type { ExchangeMarket } from '@/types';
+import type { ExchangeMarket, PricePoint } from '@/types';
 import { useNav } from '@/App';
 import { useHalCsv } from '@/hooks/useHalCsv';
 import { cn } from '@/lib/cn';
@@ -21,6 +22,7 @@ interface CompareItem {
   exchange?: string;
   city?: string;
   market?: string;
+  history?: PricePoint[];
 }
 
 export function Compare() {
@@ -55,6 +57,7 @@ export function Compare() {
           exchange: m.name,
           city: m.city,
           market: `${m.name} · ${m.city}`,
+          history: q.history,
         });
       });
     });
@@ -161,6 +164,107 @@ export function Compare() {
           </div>
         </div>
       )}
+
+      {a && b && <CompareHistoryChart a={a} b={b} />}
+    </div>
+  );
+}
+
+// Ürün A/B günlük fiyat serilerini aynı eksende karşılaştırır.
+// Farklı birimli ürünler için her ürün kendi küçük grafiğinde gösterilir.
+function CompareHistoryChart({ a, b }: { a: CompareItem; b: CompareItem }) {
+  const hasA = (a.history?.length ?? 0) >= 2;
+  const hasB = (b.history?.length ?? 0) >= 2;
+
+  if (!hasA && !hasB) {
+    return (
+      <div className="card p-5 text-center text-xs text-slate-500">
+        Günlük fiyat serisi için arşiv verisi henüz yetersiz. Borsa arşivleri doldukça karşılaştırmalı grafik otomatik oluşacaktır.
+      </div>
+    );
+  }
+
+  if (a.unit !== b.unit || !hasA || !hasB) {
+    return (
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {hasA && <MiniHistoryCard item={a} color="#10b981" />}
+        {hasB && <MiniHistoryCard item={b} color="#38bdf8" />}
+      </div>
+    );
+  }
+
+  const dates = Array.from(new Set([...(a.history ?? []), ...(b.history ?? [])].map((p) => p.date))).sort();
+  const mapA = new Map((a.history ?? []).map((p) => [p.date, p.price]));
+  const mapB = new Map((b.history ?? []).map((p) => [p.date, p.price]));
+  const data = dates.map((d) => ({
+    date: d.slice(5),
+    [a.name]: mapA.get(d) ?? null,
+    [b.name]: mapB.get(d) ?? null,
+  }));
+
+  return (
+    <div className="card p-5">
+      <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-white">
+        <TrendingUp className="h-4 w-4 text-emerald-400" />
+        Günlük Fiyat Serisi Karşılaştırması
+      </h3>
+      <div className="h-72">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={data} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
+            <defs>
+              <linearGradient id="cmpA" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#10b981" stopOpacity={0.35} />
+                <stop offset="100%" stopColor="#10b981" stopOpacity={0} />
+              </linearGradient>
+              <linearGradient id="cmpB" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#38bdf8" stopOpacity={0.35} />
+                <stop offset="100%" stopColor="#38bdf8" stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+            <XAxis dataKey="date" tick={{ fill: '#64748b', fontSize: 11 }} tickLine={false} axisLine={{ stroke: '#334155' }} minTickGap={24} />
+            <YAxis domain={['auto', 'auto']} tick={{ fill: '#64748b', fontSize: 11 }} tickLine={false} axisLine={false} />
+            <Tooltip
+              contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 8, fontSize: 12 }}
+              labelStyle={{ color: '#e2e8f0' }}
+              formatter={(v) => [`${Number(v).toLocaleString('tr-TR')} ${a.unit}`, undefined]}
+            />
+            <Legend wrapperStyle={{ fontSize: 11 }} />
+            <Area type="monotone" dataKey={a.name} stroke="#10b981" strokeWidth={2} fill="url(#cmpA)" connectNulls dot={false} />
+            <Area type="monotone" dataKey={b.name} stroke="#38bdf8" strokeWidth={2} fill="url(#cmpB)" connectNulls dot={false} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
+
+function MiniHistoryCard({ item, color }: { item: CompareItem; color: string }) {
+  const data = (item.history ?? []).map((p) => ({ date: p.date.slice(5), fiyat: p.price }));
+  return (
+    <div className="card p-4">
+      <h4 className="mb-3 text-sm font-semibold text-white">{item.name} — Günlük Fiyat Serisi</h4>
+      <div className="h-56">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+            <defs>
+              <linearGradient id={`mini-${color.replace('#', '')}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={color} stopOpacity={0.35} />
+                <stop offset="100%" stopColor={color} stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+            <XAxis dataKey="date" tick={{ fill: '#64748b', fontSize: 10 }} tickLine={false} axisLine={{ stroke: '#334155' }} minTickGap={20} />
+            <YAxis domain={['auto', 'auto']} tick={{ fill: '#64748b', fontSize: 10 }} tickLine={false} axisLine={false} />
+            <Tooltip
+              contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 8, fontSize: 12 }}
+              labelStyle={{ color: '#e2e8f0' }}
+              formatter={(v) => [`${Number(v).toLocaleString('tr-TR')} ${item.unit}`, 'Ortalama']}
+            />
+            <Area type="monotone" dataKey="fiyat" stroke={color} strokeWidth={2} fill={`url(#mini-${color.replace('#', '')})`} dot={false} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
     </div>
   );
 }

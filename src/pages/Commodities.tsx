@@ -8,7 +8,7 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { useHalCsv } from '@/hooks/useHalCsv';
 import type { HalProductSummary } from '@/lib/halCsv';
 import { ChangeBadge } from '@/components/ui/ChangeBadge';
-import type { Commodity, ExchangeMarket } from '@/types';
+import type { Commodity, ExchangeMarket, PricePoint } from '@/types';
 import { formatPct, formatTRY, trendColor } from '@/lib/format';
 import { useMarket } from '@/context/MarketContext';
 import { fetchAllBorsalar } from '@/services/borsaData';
@@ -18,7 +18,12 @@ interface LiveCommodity extends Commodity {
   sourceLabel: string;
 }
 
-function makeLiveCommodity(name: string, unit: string, price: number, market: string, index: number): LiveCommodity {  const now = new Date().toISOString().slice(0, 10);
+function makeLiveCommodity(name: string, unit: string, price: number, market: string, index: number, history?: PricePoint[]): LiveCommodity {  const now = new Date().toISOString().slice(0, 10);
+  const priceHistory = history && history.length >= 2 ? history : [{ date: now, price, volume: 0 }];
+  const historyPrices = priceHistory.map((p) => p.price);
+  const firstPrice = historyPrices[0] ?? price;
+  const dayChange = priceHistory.length >= 2 ? ((price - historyPrices[historyPrices.length - 2]) / historyPrices[historyPrices.length - 2]) * 100 : 0;
+  const periodChange = firstPrice > 0 ? ((price - firstPrice) / firstPrice) * 100 : 0;
   return {
     id: `borsa-${market}-${name}-${index}`,
     name,
@@ -26,12 +31,12 @@ function makeLiveCommodity(name: string, unit: string, price: number, market: st
     icon: 'Building2',
     unit,
     price,
-    changeDay: 0,
-    changeWeek: 0,
-    changeMonth: 0,
-    changeYear: 0,
-    history: [price],
-    priceHistory: [{ date: now, price, volume: 0 }],
+    changeDay: dayChange,
+    changeWeek: priceHistory.length >= 7 ? periodChange : 0,
+    changeMonth: periodChange,
+    changeYear: periodChange,
+    history: historyPrices,
+    priceHistory,
     costBreakdown: [],
     yieldPerDekar: 0,
     yieldUnit: 'kg',
@@ -91,7 +96,7 @@ export function Commodities() {
       market.quotes.forEach((quote, index) => {
         const price = quote.minPrice ?? quote.last;
         if (price <= 1) return;
-        products.push(makeLiveCommodity(quote.product, quote.unit, price, `${market.name} · ${market.city}`, index));
+        products.push(makeLiveCommodity(quote.product, quote.unit, price, `${market.name} · ${market.city}`, index, quote.history));
       });
     });
     return products;

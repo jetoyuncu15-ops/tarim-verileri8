@@ -7,7 +7,7 @@
 // klasöründeki dosyaya düşer.
 // ─────────────────────────────────────────────────────────────
 
-import type { ExchangeMarket, ExchangeQuote } from '@/types';
+import type { ExchangeMarket, ExchangeQuote, PricePoint } from '@/types';
 
 const GITHUB_BASE = 'https://raw.githubusercontent.com/jetoyuncu15-ops/tarim-verileri/main';
 const LOCAL_BASE = '/';
@@ -192,29 +192,32 @@ function isoDate(offsetDays: number): string {
 }
 void isoDate;
 
-// Arşiv dosyasından önceki işlem günü fiyatlarını ürün bazında getirir.
-// Önce bugünkü verinin kendi tarihi (T) belirlenir; arşiv T-1'den başlayarak
-// T-4'e kadar denenir (hafta sonu/resmi tatil günleri 404 verir).
-// borsalar/arsiv klasörü sonra kök arsiv klasörü denenir.
-async function fetchArchiveQuotes(
+// Arşiv dosyasından gün dizisi için ürün bazında ortalama fiyat serisi getirir.
+// Her gün için: T-1'den geriye T-10'a kadar dosya aranır (hafta sonu/tatil 404 atlanır);
+// borsalar/arsiv sonra kök arsiv klasörü denenir.
+async function fetchArchiveHistory(
   source: RemoteBorsaSource,
   referenceDate: string,
-): Promise<Map<string, number> | null> {
+  days = 10,
+): Promise<{ date: string; prices: Map<string, { sum: number; weight: number }> }[]> {
   const prefix = BORSA_ARCHIVE_PREFIX[source.id];
-  if (!prefix || !referenceDate) return null;
+  if (!prefix || !referenceDate) return [];
 
   const ref = new Date(`${referenceDate}T00:00:00Z`);
-  const offsets = [1, 2, 3, 4].map((o) => {
+  const dates: string[] = [];
+  for (let o = 1; o <= days + 6 && dates.length < days; o++) {
     const d = new Date(ref);
     d.setUTCDate(d.getUTCDate() - o);
-    return d.toISOString().slice(0, 10);
-  });
+    dates.push(d.toISOString().slice(0, 10));
+  }
 
-  for (const date of offsets) {
+  const series: { date: string; prices: Map<string, { sum: number; weight: number }> }[] = [];
+  for (const date of dates) {
     const urls = [
       `${GITHUB_BASE}/borsalar/arsiv/${prefix}_${date}.json`,
       `${GITHUB_BASE}/arsiv/${prefix}_${date}.json`,
     ];
+    let fetched: any[] | null = null;
     for (const url of urls) {
       try {
         const controller = new AbortController();
@@ -223,35 +226,37 @@ async function fetchArchiveQuotes(
         clearTimeout(timeout);
         if (!res.ok) continue;
         const data = await res.json();
-        if (!Array.isArray(data) || data.length === 0) continue;
-
-        // Arşiv kayıtlarını ürün bazında ağırlıklı ortalamaya indirger.
-        const totals = new Map<string, { sum: number; weight: number }>();
-        for (const r of data) {
-          const product = getProductName(r, 0, source.city);
-          if (!product || product === 'Ürün Adı') continue;
-          let ort = parseTrNumber(r.ortalama_fiyat_tl ?? r.ortalama_fiyat ?? 0);
-          if (ort <= 0) {
-            const min = parseTrNumber(r.en_dusuk_fiyat_tl ?? r.en_dusuk_fiyat ?? 0);
-            const max = parseTrNumber(r.en_yuksek_fiyat_tl ?? r.en_yuksek_fiyat ?? 0);
-            if (min > 0 && max > 0) ort = (min + max) / 2;
-            else if (max > 0) ort = max;
-            else if (min > 0) ort = min;
-          }
-          if (ort <= 0) continue;
-          const miktar = parseTrNumber(r.toplam_miktar_kg ?? r.miktar_kg ?? 0);
-          addArchiveEntry(totals, normalizeProductKey(product), ort, Math.max(miktar, 1));
+        if (Array.isArray(data) && data.length > 0) {
+          fetched = data;
+          break;
         }
-        if (totals.size === 0) continue;
-        const result = new Map<string, number>();
-        totals.forEach((v, k) => result.set(k, v.sum / v.weight));
-        return result;
       } catch {
         continue;
       }
     }
+    if (!fetched) continue;
+
+    const totals = new Map<string, { sum: number; weight: number }>();
+    for (const r of fetched) {
+      const product = getProductName(r, 0, source.city);
+      if (!product || product === 'Ürün Adı') continue;
+      let ort = parseTrNumber(r.ortalama_fiyat_tl ?? r.ortalama_fiyat ?? 0);
+      if (ort <= 0) {
+        const min = parseTrNumber(r.en_dusuk_fiyat_tl ?? r.en_dusuk_fiyat ?? 0);
+        const max = parseTrNumber(r.en_yuksek_fiyat_tl ?? r.en_yuksek_fiyat ?? 0);
+        if (min > 0 && max > 0) ort = (min + max) / 2;
+        else if (max > 0) ort = max;
+        else if (min > 0) ort = min;
+      }
+      if (ort <= 0) continue;
+      const miktar = parseTrNumber(r.toplam_miktar_kg ?? r.miktar_kg ?? 0);
+      addArchiveEntry(totals, normalizeProductKey(product), ort, Math.max(miktar, 1));
+    }
+    if (totals.size > 0) {
+      series.push({ date, prices: totals });
+    }
   }
-  return null;
+  return series;
 }
 
 function addArchiveEntry(
@@ -293,7 +298,7 @@ function dedupeTodayQuotes(quotes: ExchangeQuote[]): ExchangeQuote[] {
   });
 }
 
-const CACHE_KEY = 'borsa_data_cache_v5';
+const CACHE_KEY = 'borsa_data_cache_v6';
 const CACHE_TTL_MS = 1000 * 60 * 15;
 
 interface BorsaCache {
@@ -346,20 +351,34 @@ async function fetchFreshBorsalar(): Promise<ExchangeMarket[]> {
   const results = await Promise.all(BORSA_SOURCES.map(fetchBorsa));
   const base = results.filter((m): m is ExchangeMarket => m !== null);
 
-  // % değişim: güncel ortalama vs önceki işlem günü arşiv ortalaması.
-  // Arşiv hedefi, dosyanın kendi veri tarihidir (bugünden bağımsız);
-  // arşivdeki kayıtların tarihi güncel tarihle aynıysa dosya henüz
-  // güncellenmemiştir ve kıyas yapılmaz (değişim 0 görünür).
+  // % değişim + fiyat serisi: arşivden önceki işlem günlerine ait ortalamalar.
+  // Arşiv hedefi, dosyanın kendi veri tarihidir (bugünden bağımsız).
   const markets = await Promise.all(
     base.map(async (m) => {
       const source = BORSA_SOURCES.find((s) => s.name === m.name);
       if (!source) return m;
-      const archive = await fetchArchiveQuotes(source, m.dataDate ?? '');
-      if (!archive) return m;
+      const series = await fetchArchiveHistory(source, m.dataDate ?? '', 10);
+      const prevDay = series[series.length - 1];
       const quotes = m.quotes.map((q) => {
-        const prev = archive.get(normalizeProductKey(q.product));
-        const changePct = prev && prev > 0 ? Number((((q.last - prev) / prev) * 100).toFixed(2)) : 0;
-        return { ...q, changePct };
+        const key = normalizeProductKey(q.product);
+        let changePct = 0;
+        if (prevDay) {
+          const prev = prevDay.prices.get(key);
+          if (prev && prev.weight > 0) {
+            const prevAvg = prev.sum / prev.weight;
+            if (prevAvg > 0) changePct = Number((((q.last - prevAvg) / prevAvg) * 100).toFixed(2));
+          }
+        }
+        // Seri: arşiv günleri (eskiden yeniye) + bugün
+        const history: PricePoint[] = [];
+        for (const day of series) {
+          const e = day.prices.get(key);
+          if (e && e.weight > 0) {
+            history.push({ date: day.date, price: Number((e.sum / e.weight).toFixed(2)), volume: Math.round(e.weight) });
+          }
+        }
+        history.push({ date: m.dataDate ?? isoDate(0), price: q.last, volume: Math.max(q.volume, 1) });
+        return { ...q, changePct, history: history.length >= 2 ? history : undefined };
       });
       return { ...m, quotes };
     }),

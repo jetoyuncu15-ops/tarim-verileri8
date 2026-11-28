@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Calculator, Coins, Gauge, ArrowRight, TrendingUp, Store, Building2 } from 'lucide-react';
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { fetchAllBorsalar } from '@/services/borsaData';
 import { useHalCsv } from '@/hooks/useHalCsv';
+import type { PricePoint } from '@/types';
 import { cn } from '@/lib/cn';
 import { formatTRY } from '@/lib/format';
 
@@ -15,6 +17,7 @@ interface ProductItem {
   source: 'borsa' | 'hal' | 'halcsv';
   market: string;
   city: string;
+  history?: PricePoint[];
 }
 
 export function CalculatorPage() {
@@ -45,6 +48,7 @@ export function CalculatorPage() {
           source: 'borsa',
           market: m.name,
           city: m.city,
+          history: q.history,
         });
       });
     });
@@ -63,6 +67,7 @@ export function CalculatorPage() {
         source: 'halcsv',
         market: 'HKS Günlük Hal',
         city: 'Ulusal',
+        history: summary.series.map((r) => ({ date: r.veri_tarihi, price: r.ortalama_hal_fiyati_tl, volume: r.islem_hacmi })),
       });
     });
 
@@ -73,6 +78,50 @@ export function CalculatorPage() {
     <div className="space-y-6">
       <ProfitSimulator products={products} />
       <ProductList products={products} />
+    </div>
+  );
+}
+
+// Seçili ürünün canlı fiyat trendi — yalnızca en az 2 noktalı seri varsa çizilir.
+function LivePriceTrend({ product }: { product?: ProductItem }) {
+  if (!product || !product.history || product.history.length < 2) return null;
+  const data = product.history.map((p) => ({ date: p.date.slice(5), fiyat: p.price }));
+  const first = data[0].fiyat;
+  const last = data[data.length - 1].fiyat;
+  const change = first > 0 ? ((last - first) / first) * 100 : 0;
+  const color = change >= 0 ? '#10b981' : '#f43f5e';
+  return (
+    <div className="mt-4 rounded-xl border border-ink-700/50 bg-ink-850/40 p-4">
+      <div className="mb-4 flex items-center justify-between">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+          <TrendingUp className={cn('h-4 w-4', change >= 0 ? 'text-emerald-400' : 'text-rose-400')} />
+          {product.name} — Canlı Fiyat Trendi
+        </h3>
+        <span className={cn('tabular text-sm font-semibold', change >= 0 ? 'text-emerald-400' : 'text-rose-400')}>
+          {change >= 0 ? '+' : ''}{change.toFixed(1)}%
+        </span>
+      </div>
+      <div className="h-48">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+            <defs>
+              <linearGradient id="liveTrendFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={color} stopOpacity={0.35} />
+                <stop offset="100%" stopColor={color} stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+            <XAxis dataKey="date" tick={{ fill: '#64748b', fontSize: 10 }} tickLine={false} axisLine={{ stroke: '#334155' }} minTickGap={24} />
+            <YAxis domain={['auto', 'auto']} tick={{ fill: '#64748b', fontSize: 10 }} tickLine={false} axisLine={false} />
+            <Tooltip
+              contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 8, fontSize: 12 }}
+              labelStyle={{ color: '#e2e8f0' }}
+              formatter={(v) => [`${Number(v).toLocaleString('tr-TR')} ${product.unit}`, 'Ortalama']}
+            />
+            <Area type="monotone" dataKey="fiyat" stroke={color} strokeWidth={2} fill="url(#liveTrendFill)" dot={false} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
     </div>
   );
 }
@@ -204,6 +253,7 @@ function ProfitSimulator({ products }: { products: ProductItem[] }) {
           </div>
         </div>
       </div>
+      <LivePriceTrend key={product?.id} product={product} />
     </div>
   );
 }

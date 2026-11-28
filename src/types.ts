@@ -30,6 +30,7 @@ export interface ExchangeQuote {
   changePct: number;
   volume: number;
   unit: string;
+  history?: PricePoint[];
 }
 
 export interface CostBreakdown {
