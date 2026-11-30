@@ -1,7 +1,7 @@
 import type { RegionSupply } from "@/types";
 
 // 81 il — 2025-2026 TÜİK ve Kalkınma Ajansları tarım raporları verisi
-export const provinces81: RegionSupply[] = [
+const rawProvinces: RegionSupply[] = [
   {
     "city": "Adana",
     "lat": 37,
@@ -2283,6 +2283,14 @@ export const provinces81: RegionSupply[] = [
     "status": "deficit"
   }
 ];
+
+// Denge yüzdesinden durum eşikleri: >%15 arz fazlası, <-%15 arz açığı, arası dengede.
+const BALANCE_THRESHOLD = 15;
+
+export const provinces81: RegionSupply[] = rawProvinces.map((r) => ({
+  ...r,
+  status: r.balance > BALANCE_THRESHOLD ? 'surplus' : r.balance < -BALANCE_THRESHOLD ? 'deficit' : 'balanced',
+}));
 
 export const allProvinceProducts: string[] = [
   "Anason",
